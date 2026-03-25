@@ -30,7 +30,8 @@ figma.ui.onmessage = async (msg) => {
       }
 
       const seqNum = String(i + 1).padStart(2, "0");
-      const newName = sanitizeName(batch.prefix) + "_" + seqNum;
+      const cleanPrefix = sanitizeName(batch.prefix).replace(/-+$/, "");
+      const newName = cleanPrefix + "-" + seqNum;
       const oldName = node.name;
       node.name = newName;
 
@@ -76,8 +77,9 @@ figma.ui.onmessage = async (msg) => {
         });
 
         const seqNum = String(i + 1).padStart(2, "0");
-        const exportName = batch.prefix
-          ? sanitizeName(batch.prefix) + "_" + seqNum
+        const cleanPrefix = batch.prefix ? sanitizeName(batch.prefix).replace(/-+$/, "") : "";
+        const exportName = cleanPrefix
+          ? cleanPrefix + "-" + seqNum
           : sanitizeName(node.name);
 
         batchAssets.push({
@@ -137,8 +139,9 @@ figma.ui.onmessage = async (msg) => {
           });
 
           const seqNum = String(i + 1).padStart(2, "0");
-          const exportName = batch.prefix
-            ? sanitizeName(batch.prefix) + "_" + seqNum
+          const cleanPrefix = batch.prefix ? sanitizeName(batch.prefix).replace(/-+$/, "") : "";
+          const exportName = cleanPrefix
+            ? cleanPrefix + "-" + seqNum
             : sanitizeName(node.name);
 
           batchAssets.push({
@@ -265,7 +268,7 @@ function sendSelectionInfo() {
 }
 
 function sanitizeName(name) {
-  return name.replace(/[\/\\:*?"<>|]/g, "_").replace(/\s+/g, "_");
+  return name.replace(/[\/\\:*?"<>|]/g, "-").replace(/\s+/g, "-");
 }
 
 function hasChildren(node) {

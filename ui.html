@@ -76,8 +76,6 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      max-height: 300px;
-      overflow-y: auto;
       padding-right: 4px;
     }
 
@@ -859,7 +857,7 @@
         .map((item, i) => {
           const seqNum = String(i + 1).padStart(2, "0");
           const renamed = batch.prefix
-            ? sanitizeName(batch.prefix) + "_" + seqNum
+            ? sanitizeName(batch.prefix).replace(/-+$/, "") + "-" + seqNum
             : null;
 
           return `
@@ -942,7 +940,7 @@
     }
 
     function sanitizeName(name) {
-      return name.replace(/[\/\\:*?"<>|]/g, "_").replace(/\s+/g, "_");
+      return name.replace(/[\/\\:*?"<>|]/g, "-").replace(/\s+/g, "-");
     }
 
     function normalizeName(name) {
