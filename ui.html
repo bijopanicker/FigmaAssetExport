@@ -118,6 +118,33 @@
       border-color: #18a0fb;
     }
 
+    .batch-presets {
+      display: flex;
+      gap: 4px;
+      padding: 4px 10px;
+      flex-wrap: wrap;
+      background: #fafafa;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .preset-chip {
+      padding: 2px 7px;
+      border: 1px solid #ddd;
+      border-radius: 3px;
+      font-size: 9px;
+      font-family: 'SF Mono', Monaco, Consolas, monospace;
+      cursor: pointer;
+      background: #fff;
+      color: #666;
+      transition: all 0.1s;
+    }
+
+    .preset-chip:hover {
+      background: #18a0fb;
+      color: #fff;
+      border-color: #18a0fb;
+    }
+
     .batch-prefix-input::placeholder {
       color: #bbb;
     }
@@ -735,6 +762,12 @@
               ${batch.isSplitChild ? '<span class="batch-split-child-badge">Split</span>' : ""}
               <button class="batch-remove" data-batch-id="${batch.id}" title="Remove batch">×</button>
             </div>
+            ${!batch.renamed ? `<div class="batch-presets" data-batch-id="${batch.id}">
+              <span class="preset-chip" data-prefix="text-">text-</span>
+              <span class="preset-chip" data-prefix="text-holder-">text-holder-</span>
+              <span class="preset-chip" data-prefix="content-">content-</span>
+              <span class="preset-chip" data-prefix="option-">option-</span>
+            </div>` : ""}
             <div class="batch-items" id="batch-items-${batch.id}">
               ${renderBatchItemsHTML(batch)}
             </div>
@@ -793,6 +826,24 @@
           const modeSelect = batchesContainer.querySelector(`.split-mode-select[data-batch-id="${batchId}"]`);
           const mode = modeSelect ? modeSelect.value : "name";
           splitBatch(batchId, mode);
+        });
+      });
+
+      // Preset chip clicks — fill the prefix input
+      batchesContainer.querySelectorAll(".batch-presets").forEach((row) => {
+        const batchId = parseInt(row.dataset.batchId);
+        row.querySelectorAll(".preset-chip").forEach((chip) => {
+          chip.addEventListener("click", () => {
+            const prefix = chip.dataset.prefix;
+            const input = batchesContainer.querySelector(`.batch-prefix-input[data-batch-id="${batchId}"]`);
+            if (input) {
+              input.value = prefix;
+              input.focus();
+            }
+            updateBatchPrefix(batchId, prefix);
+            const renameBtn = batchesContainer.querySelector(`.batch-btn-rename[data-batch-id="${batchId}"]`);
+            if (renameBtn) renameBtn.disabled = false;
+          });
         });
       });
 
