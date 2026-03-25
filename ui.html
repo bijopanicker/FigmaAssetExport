@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 12px;
+      color: #333;
+      padding: 16px;
+      background: #fff;
+    }
+
+    h2 {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .section {
+      margin-bottom: 16px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    /* Current selection (live) */
+    .current-selection {
+      border: 2px dashed #18a0fb;
+      border-radius: 6px;
+      padding: 8px;
+      min-height: 48px;
+      background: #f0f8ff;
+    }
+
+    .current-selection .hint {
+      padding: 12px;
+      text-align: center;
+      color: #18a0fb;
+      font-size: 11px;
+    }
+
+    .current-selection .item {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 6px;
+      font-size: 11px;
+      border-radius: 3px;
+    }
+
+    .current-selection .item .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 280px;
+      color: #18a0fb;
+      font-weight: 500;
+    }
+
+    .current-selection .item .meta {
+      color: #7bc0f5;
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+
+    /* Batches */
+    .batches-container {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 300px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .batch-card {
+      border: 1px solid #e5e5e5;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .batch-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      background: #fafafa;
+      border-bottom: 1px solid #e5e5e5;
+    }
+
+    .batch-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #666;
+      flex-shrink: 0;
+    }
+
+    .batch-prefix-input {
+      flex: 1;
+      padding: 4px 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 11px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .batch-prefix-input:focus {
+      border-color: #18a0fb;
+    }
+
+    .batch-prefix-input::placeholder {
+      color: #bbb;
+    }
+
+    .batch-count {
+      font-size: 10px;
+      color: #999;
+      background: #eee;
+      padding: 2px 6px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+
+    .batch-remove {
+      background: none;
+      border: none;
+      color: #ccc;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .batch-remove:hover {
+      color: #e74c3c;
+    }
+
+    .batch-actions {
+      display: flex;
+      gap: 6px;
+      padding: 6px 10px;
+      background: #fafafa;
+      border-top: 1px solid #e5e5e5;
+    }
+
+    .batch-btn {
+      padding: 4px 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #fff;
+      transition: all 0.15s;
+    }
+
+    .batch-btn-rename {
+      color: #e67e22;
+      border-color: #f0d0a0;
+    }
+
+    .batch-btn-rename:hover {
+      background: #fef6ed;
+      border-color: #e67e22;
+    }
+
+    .batch-btn-rename:disabled {
+      color: #ccc;
+      border-color: #eee;
+      background: #fafafa;
+      cursor: not-allowed;
+    }
+
+    .batch-btn-export {
+      color: #18a0fb;
+      border-color: #a0d4fb;
+    }
+
+    .batch-btn-export:hover {
+      background: #f0f8ff;
+      border-color: #18a0fb;
+    }
+
+    .batch-renamed-badge {
+      font-size: 9px;
+      color: #27ae60;
+      background: #f0fef4;
+      padding: 2px 6px;
+      border-radius: 8px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    .batch-items {
+      padding: 4px 6px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .batch-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 3px 6px;
+      font-size: 11px;
+      border-radius: 3px;
+    }
+
+    .batch-item:hover {
+      background: #f8f8f8;
+    }
+
+    .batch-item .original {
+      color: #999;
+      text-decoration: line-through;
+      font-size: 10px;
+      max-width: 140px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .batch-item .arrow {
+      color: #ccc;
+      margin: 0 6px;
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+
+    .batch-item .renamed {
+      font-weight: 500;
+      color: #333;
+      font-size: 11px;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .batch-item .no-prefix {
+      color: #666;
+      font-style: italic;
+    }
+
+    .batch-item .meta {
+      color: #bbb;
+      font-size: 10px;
+      flex-shrink: 0;
+      margin-left: auto;
+      padding-left: 8px;
+    }
+
+    .no-batches {
+      padding: 20px;
+      text-align: center;
+      color: #bbb;
+      font-size: 11px;
+      border: 1px dashed #e5e5e5;
+      border-radius: 6px;
+    }
+
+    /* Export settings */
+    .controls {
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .control-group label {
+      font-size: 11px;
+      font-weight: 500;
+      color: #666;
+    }
+
+    select, input[type="text"] {
+      padding: 6px 8px;
+      border: 1px solid #e5e5e5;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #fff;
+      outline: none;
+    }
+
+    select:focus, input[type="text"]:focus {
+      border-color: #18a0fb;
+    }
+
+    .suffix-input {
+      width: 80px;
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .btn-primary {
+      background: #18a0fb;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #0d8de6;
+    }
+
+    .btn-primary:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #f5f5f5;
+      color: #333;
+    }
+
+    .btn-secondary:hover {
+      background: #eee;
+    }
+
+    .btn-danger-sm {
+      background: none;
+      border: 1px solid #eee;
+      color: #999;
+      font-size: 10px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .btn-danger-sm:hover {
+      background: #fef0f0;
+      color: #e74c3c;
+      border-color: #f5c6c6;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      display: none;
+    }
+
+    .status.error { display: block; background: #fef0f0; color: #e74c3c; }
+    .status.success { display: block; background: #f0fef4; color: #27ae60; }
+    .status.info { display: block; background: #f0f4fe; color: #2980b9; }
+
+    .manifest-preview {
+      margin-top: 12px;
+      max-height: 140px;
+      overflow-y: auto;
+      background: #f8f8f8;
+      border: 1px solid #e5e5e5;
+      border-radius: 6px;
+      padding: 8px;
+      font-family: 'SF Mono', Monaco, Consolas, monospace;
+      font-size: 10px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h2>FigmaAssetExport</h2>
+
+  <!-- Live current selection -->
+  <div class="section">
+    <div class="section-label">Current Selection (select, then click away to batch)</div>
+    <div class="current-selection" id="currentSelection">
+      <div class="hint">Select layers in Figma — they'll be batched when you deselect</div>
+    </div>
+  </div>
+
+  <!-- Saved batches -->
+  <div class="section">
+    <div class="section-label">Batches <span id="batchCountLabel"></span></div>
+    <div class="batches-container" id="batchesContainer">
+      <div class="no-batches">No batches yet. Select assets and click away to create a batch.</div>
+    </div>
+  </div>
+
+  <!-- Export settings -->
+  <div class="section">
+    <div class="section-label">Export Settings</div>
+    <div class="controls">
+      <div class="control-group">
+        <label>Format</label>
+        <select id="format">
+          <option value="PNG">PNG</option>
+          <option value="SVG">SVG</option>
+          <option value="JPG">JPG</option>
+          <option value="PDF">PDF</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Scale</label>
+        <select id="scale">
+          <option value="1">1x</option>
+          <option value="2">2x</option>
+          <option value="3">3x</option>
+          <option value="4">4x</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label>Suffix</label>
+        <input type="text" class="suffix-input" id="suffix" placeholder="e.g. @2x" />
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary" id="exportBtn" disabled>Export All Batches</button>
+    <button class="btn btn-secondary" id="clearBtn" disabled>Clear All</button>
+    <button class="btn btn-secondary" id="cancelBtn">Cancel</button>
+  </div>
+
+  <div class="status" id="status"></div>
+  <pre class="manifest-preview" id="manifestPreview"></pre>
+
+  <script>
+    const currentSelectionEl = document.getElementById("currentSelection");
+    const batchesContainer = document.getElementById("batchesContainer");
+    const batchCountLabel = document.getElementById("batchCountLabel");
+    const exportBtn = document.getElementById("exportBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const statusEl = document.getElementById("status");
+    const manifestPreview = document.getElementById("manifestPreview");
+
+    let liveSelection = [];
+    let batches = []; // { id, items, prefix, renamed: false }
+    let batchCounter = 0;
+
+    // Request initial selection on load
+    parent.postMessage({ pluginMessage: { type: "get-selection" } }, "*");
+
+    // Handle messages from plugin code
+    window.onmessage = (event) => {
+      const msg = event.data.pluginMessage;
+      if (!msg) return;
+
+      if (msg.type === "selection-info") {
+        liveSelection = msg.items;
+        renderCurrentSelection();
+      }
+
+      if (msg.type === "save-batch") {
+        if (msg.items.length > 0) {
+          addBatch(msg.items);
+        }
+      }
+
+      if (msg.type === "rename-result") {
+        handleRenameResult(msg.batchId, msg.renamed);
+      }
+
+      if (msg.type === "export-batch-result") {
+        handleSingleBatchExport(msg);
+      }
+
+      if (msg.type === "export-result") {
+        handleExportResult(msg.batchResults);
+      }
+
+      if (msg.type === "error") {
+        showStatus(msg.message, "error");
+      }
+
+      if (msg.type === "export-error") {
+        showStatus(`Failed to export "${msg.nodeName}": ${msg.message}`, "error");
+      }
+    };
+
+    function renderCurrentSelection() {
+      if (liveSelection.length === 0) {
+        currentSelectionEl.innerHTML = '<div class="hint">Select layers in Figma — they\'ll be batched when you deselect</div>';
+        return;
+      }
+
+      currentSelectionEl.innerHTML = liveSelection
+        .map(
+          (item) => `
+          <div class="item">
+            <span class="name" title="${item.name}">${item.name}</span>
+            <span class="meta">${item.type} · ${item.width}×${item.height}</span>
+          </div>`
+        )
+        .join("");
+    }
+
+    function addBatch(items) {
+      batchCounter++;
+      const batch = {
+        id: batchCounter,
+        items: items.slice(), // copy
+        prefix: "",
+        renamed: false,
+      };
+      batches.push(batch);
+      renderBatches();
+      updateButtons();
+      showStatus(`Batch ${batch.id} saved with ${items.length} asset(s).`, "info");
+    }
+
+    function removeBatch(batchId) {
+      batches = batches.filter((b) => b.id !== batchId);
+      renderBatches();
+      updateButtons();
+    }
+
+    function updateBatchPrefix(batchId, prefix) {
+      const batch = batches.find((b) => b.id === batchId);
+      if (batch) {
+        batch.prefix = prefix;
+        renderBatchItems(batchId);
+      }
+    }
+
+    function renderBatches() {
+      const totalAssets = batches.reduce((sum, b) => sum + b.items.length, 0);
+      batchCountLabel.textContent = batches.length > 0
+        ? `(${batches.length} batch${batches.length > 1 ? "es" : ""}, ${totalAssets} asset${totalAssets > 1 ? "s" : ""})`
+        : "";
+
+      if (batches.length === 0) {
+        batchesContainer.innerHTML = '<div class="no-batches">No batches yet. Select assets and click away to create a batch.</div>';
+        return;
+      }
+
+      batchesContainer.innerHTML = batches
+        .map(
+          (batch) => `
+          <div class="batch-card" data-batch-id="${batch.id}">
+            <div class="batch-header">
+              <span class="batch-label">Batch ${batch.id}</span>
+              <input
+                type="text"
+                class="batch-prefix-input"
+                data-batch-id="${batch.id}"
+                placeholder="Enter prefix (e.g. icon_home)"
+                value="${batch.prefix}"
+                ${batch.renamed ? "disabled" : ""}
+              />
+              <span class="batch-count">${batch.items.length}</span>
+              ${batch.renamed ? '<span class="batch-renamed-badge">Renamed</span>' : ""}
+              <button class="batch-remove" data-batch-id="${batch.id}" title="Remove batch">×</button>
+            </div>
+            <div class="batch-items" id="batch-items-${batch.id}">
+              ${renderBatchItemsHTML(batch)}
+            </div>
+            <div class="batch-actions">
+              <button class="batch-btn batch-btn-rename" data-batch-id="${batch.id}" ${batch.renamed || !batch.prefix ? "disabled" : ""}>Rename in Figma</button>
+              <button class="batch-btn batch-btn-export" data-batch-id="${batch.id}">Export Batch</button>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      // Attach event listeners
+      batchesContainer.querySelectorAll(".batch-prefix-input").forEach((input) => {
+        input.addEventListener("input", (e) => {
+          const batchId = parseInt(e.target.dataset.batchId);
+          updateBatchPrefix(batchId, e.target.value);
+          // Enable/disable rename button based on prefix
+          const renameBtn = batchesContainer.querySelector(`.batch-btn-rename[data-batch-id="${batchId}"]`);
+          if (renameBtn) renameBtn.disabled = !e.target.value.trim();
+        });
+      });
+
+      batchesContainer.querySelectorAll(".batch-remove").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          removeBatch(parseInt(e.target.dataset.batchId));
+        });
+      });
+
+      batchesContainer.querySelectorAll(".batch-btn-rename").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const batchId = parseInt(e.target.dataset.batchId);
+          renameBatch(batchId);
+        });
+      });
+
+      batchesContainer.querySelectorAll(".batch-btn-export").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const batchId = parseInt(e.target.dataset.batchId);
+          exportSingleBatch(batchId);
+        });
+      });
+    }
+
+    function renderBatchItemsHTML(batch) {
+      return batch.items
+        .map((item, i) => {
+          const seqNum = String(i + 1).padStart(2, "0");
+          const renamed = batch.prefix
+            ? sanitizeName(batch.prefix) + "_" + seqNum
+            : null;
+
+          return `
+            <div class="batch-item">
+              <span class="original" title="${item.name}">${item.name}</span>
+              <span class="arrow">→</span>
+              <span class="${renamed ? "renamed" : "renamed no-prefix"}" title="${renamed || item.name}">${renamed || item.name}</span>
+              <span class="meta">${item.width}×${item.height}</span>
+            </div>`;
+        })
+        .join("");
+    }
+
+    function renderBatchItems(batchId) {
+      const batch = batches.find((b) => b.id === batchId);
+      if (!batch) return;
+      const container = document.getElementById("batch-items-" + batchId);
+      if (container) {
+        container.innerHTML = renderBatchItemsHTML(batch);
+      }
+    }
+
+    function updateButtons() {
+      exportBtn.disabled = batches.length === 0;
+      clearBtn.disabled = batches.length === 0;
+    }
+
+    function sanitizeName(name) {
+      return name.replace(/[\/\\:*?"<>|]/g, "_").replace(/\s+/g, "_");
+    }
+
+    // Rename a single batch in the Figma file
+    function renameBatch(batchId) {
+      const batch = batches.find((b) => b.id === batchId);
+      if (!batch || !batch.prefix) return;
+
+      showStatus(`Renaming ${batch.items.length} layer(s) in Figma...`, "info");
+
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: "rename-batch",
+            batch: { id: batch.id, prefix: batch.prefix, items: batch.items },
+          },
+        },
+        "*"
+      );
+    }
+
+    // Handle rename result — update batch items with new names
+    function handleRenameResult(batchId, renamed) {
+      const batch = batches.find((b) => b.id === batchId);
+      if (!batch) return;
+
+      // Update items with their new names
+      for (const r of renamed) {
+        const item = batch.items.find((it) => it.id === r.id);
+        if (item) {
+          item.name = r.newName;
+        }
+      }
+
+      batch.renamed = true;
+      renderBatches();
+      showStatus(`Batch ${batchId}: renamed ${renamed.length} layer(s) in Figma.`, "success");
+    }
+
+    // Export a single batch
+    function exportSingleBatch(batchId) {
+      const batch = batches.find((b) => b.id === batchId);
+      if (!batch) return;
+
+      const format = document.getElementById("format").value;
+      const scale = parseFloat(document.getElementById("scale").value);
+      const suffix = document.getElementById("suffix").value.trim();
+
+      showStatus(`Exporting batch ${batchId} (${batch.items.length} asset(s))...`, "info");
+
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: "export-batch",
+            batch: { id: batch.id, prefix: batch.prefix, items: batch.items },
+            settings: { format, scale, suffix },
+          },
+        },
+        "*"
+      );
+    }
+
+    // Handle single batch export result
+    function handleSingleBatchExport(result) {
+      const assets = result.assets;
+      if (assets.length === 0) {
+        showStatus("No assets were exported.", "error");
+        return;
+      }
+
+      const manifest = {
+        exportedAt: new Date().toISOString(),
+        batchId: result.batchId,
+        prefix: result.prefix,
+        assetCount: assets.length,
+        assets: assets.map((a) => ({
+          originalName: a.originalName,
+          exportName: a.exportName,
+          figmaId: a.id,
+          format: a.format,
+          scale: a.scale,
+          suffix: a.suffix,
+          width: a.width,
+          height: a.height,
+          fileName: a.exportName + (a.suffix || "") + "." + a.format.toLowerCase(),
+        })),
+      };
+
+      manifestPreview.textContent = JSON.stringify(manifest, null, 2);
+      manifestPreview.style.display = "block";
+
+      downloadAllAssets(assets, manifest);
+    }
+
+    // Export all batches
+    exportBtn.addEventListener("click", () => {
+      if (batches.length === 0) return;
+
+      const format = document.getElementById("format").value;
+      const scale = parseFloat(document.getElementById("scale").value);
+      const suffix = document.getElementById("suffix").value.trim();
+
+      const totalAssets = batches.reduce((sum, b) => sum + b.items.length, 0);
+      showStatus(`Exporting ${totalAssets} asset(s) across ${batches.length} batch(es)...`, "info");
+      exportBtn.disabled = true;
+
+      parent.postMessage(
+        {
+          pluginMessage: {
+            type: "export-batches",
+            batches: batches.map((b) => ({
+              id: b.id,
+              prefix: b.prefix,
+              items: b.items,
+            })),
+            settings: { format, scale, suffix },
+          },
+        },
+        "*"
+      );
+    });
+
+    // Clear all batches
+    clearBtn.addEventListener("click", () => {
+      batches = [];
+      batchCounter = 0;
+      renderBatches();
+      updateButtons();
+      manifestPreview.style.display = "none";
+      showStatus("All batches cleared.", "info");
+    });
+
+    cancelBtn.addEventListener("click", () => {
+      parent.postMessage({ pluginMessage: { type: "cancel" } }, "*");
+    });
+
+    function handleExportResult(batchResults) {
+      const allAssets = batchResults.flatMap((br) => br.assets);
+
+      if (allAssets.length === 0) {
+        showStatus("No assets were exported.", "error");
+        exportBtn.disabled = false;
+        return;
+      }
+
+      // Build the export manifest
+      const manifest = {
+        exportedAt: new Date().toISOString(),
+        totalAssets: allAssets.length,
+        batches: batchResults.map((br) => ({
+          batchId: br.batchId,
+          prefix: br.prefix,
+          assetCount: br.assets.length,
+          assets: br.assets.map((a) => ({
+            originalName: a.originalName,
+            exportName: a.exportName,
+            figmaId: a.id,
+            format: a.format,
+            scale: a.scale,
+            suffix: a.suffix,
+            width: a.width,
+            height: a.height,
+            fileName: a.exportName + (a.suffix || "") + "." + a.format.toLowerCase(),
+          })),
+        })),
+      };
+
+      // Show manifest preview
+      manifestPreview.textContent = JSON.stringify(manifest, null, 2);
+      manifestPreview.style.display = "block";
+
+      // Download everything
+      downloadAllAssets(allAssets, manifest);
+    }
+
+    async function downloadAllAssets(assets, manifest) {
+      // Download manifest JSON
+      downloadFile(
+        "export-manifest.json",
+        new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" })
+      );
+
+      // Download each asset file
+      for (const asset of assets) {
+        const fileName = asset.exportName + (asset.suffix || "") + "." + asset.format.toLowerCase();
+        const mimeType = getMimeType(asset.format);
+        const blob = new Blob([new Uint8Array(asset.bytes)], { type: mimeType });
+        downloadFile(fileName, blob);
+        await delay(200);
+      }
+
+      showStatus(`Exported ${assets.length} asset(s) with manifest.`, "success");
+      exportBtn.disabled = false;
+    }
+
+    function downloadFile(fileName, blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function getMimeType(format) {
+      const map = {
+        PNG: "image/png",
+        JPG: "image/jpeg",
+        SVG: "image/svg+xml",
+        PDF: "application/pdf",
+      };
+      return map[format] || "application/octet-stream";
+    }
+
+    function delay(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function showStatus(message, type) {
+      statusEl.textContent = message;
+      statusEl.className = "status " + type;
+    }
+  </script>
+</body>
+</html>
