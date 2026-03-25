@@ -378,6 +378,20 @@
       opacity: 0.4;
     }
 
+    .batch-item .item-remove {
+      color: #ddd;
+      cursor: pointer;
+      font-size: 13px;
+      line-height: 1;
+      padding: 0 2px;
+      margin-left: 4px;
+      flex-shrink: 0;
+    }
+
+    .batch-item .item-remove:hover {
+      color: #e74c3c;
+    }
+
     .batch-item .drag-handle {
       color: #ccc;
       font-size: 10px;
@@ -986,10 +1000,13 @@
         });
       });
 
-      // Attach drag-to-reorder listeners for each batch
+      // Attach drag-to-reorder and item-remove listeners for each batch
       batches.forEach((batch) => {
         const container = document.getElementById("batch-items-" + batch.id);
-        if (container) attachDragListeners(container, batch.id);
+        if (container) {
+          attachDragListeners(container, batch.id);
+          attachItemRemoveListeners(container, batch.id);
+        }
       });
     }
 
@@ -1008,6 +1025,7 @@
               <span class="arrow">→</span>
               <span class="${renamed ? "renamed" : "renamed no-prefix"}" title="${renamed || item.name}">${renamed || item.name}</span>
               <span class="meta">${item.width}×${item.height}</span>
+              <span class="item-remove" data-batch-id="${batch.id}" data-item-index="${i}" title="Remove item">×</span>
             </div>`;
         })
         .join("");
@@ -1020,7 +1038,30 @@
       if (container) {
         container.innerHTML = renderBatchItemsHTML(batch);
         attachDragListeners(container, batchId);
+        attachItemRemoveListeners(container, batchId);
       }
+    }
+
+    function attachItemRemoveListeners(container, batchId) {
+      container.querySelectorAll(".item-remove").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const idx = parseInt(btn.dataset.itemIndex);
+          const batch = batches.find((b) => b.id === batchId);
+          if (!batch) return;
+          const removed = batch.items.splice(idx, 1)[0];
+          if (batch.items.length === 0) {
+            removeBatch(batchId);
+            ticker(`batch :: #${batchId} removed (empty)`);
+          } else {
+            renderBatchItems(batchId);
+            // Update count badge
+            const countEl = batchesContainer.querySelector(`.batch-card[data-batch-id="${batchId}"] .batch-count`);
+            if (countEl) countEl.textContent = batch.items.length;
+            ticker(`batch :: removed "${removed.name}" from #${batchId}`);
+          }
+        });
+      });
     }
 
     // Drag-to-reorder within a batch
