@@ -29,7 +29,7 @@ figma.ui.onmessage = async (msg) => {
         continue;
       }
 
-      const seqNum = String(i + 1).padStart(2, "0");
+      const seqNum = String(i + 1);
       const cleanPrefix = sanitizeName(batch.prefix).replace(/-+$/, "");
       const newName = cleanPrefix + "-" + seqNum;
       const oldName = node.name;
@@ -76,7 +76,7 @@ figma.ui.onmessage = async (msg) => {
           constraint: { type: "SCALE", value: exportSettings.scale },
         });
 
-        const seqNum = String(i + 1).padStart(2, "0");
+        const seqNum = String(i + 1);
         const cleanPrefix = batch.prefix ? sanitizeName(batch.prefix).replace(/-+$/, "") : "";
         const exportName = cleanPrefix
           ? cleanPrefix + "-" + seqNum
@@ -138,7 +138,7 @@ figma.ui.onmessage = async (msg) => {
             constraint: { type: "SCALE", value: exportSettings.scale },
           });
 
-          const seqNum = String(i + 1).padStart(2, "0");
+          const seqNum = String(i + 1);
           const cleanPrefix = batch.prefix ? sanitizeName(batch.prefix).replace(/-+$/, "") : "";
           const exportName = cleanPrefix
             ? cleanPrefix + "-" + seqNum

@@ -498,53 +498,49 @@
     .status.success { display: block; background: #f0fef4; color: #27ae60; }
     .status.info { display: block; background: #f0f4fe; color: #2980b9; }
 
-    /* Ticker bar (Photoshop-style bottom status) */
+    /* Terminal ticker bar */
     .ticker-bar {
       position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
       height: 22px;
-      background: #1e1e1e;
-      color: #aaa;
+      background: #0d0d0d;
+      color: #00ff88;
       font-size: 10px;
       font-family: 'SF Mono', Monaco, Consolas, monospace;
       display: flex;
       align-items: center;
-      padding: 0 10px;
+      padding: 0 8px;
       z-index: 100;
       overflow: hidden;
+    }
+
+    .ticker-bar .ticker-prompt {
+      color: #555;
+      margin-right: 5px;
+      flex-shrink: 0;
     }
 
     .ticker-bar .ticker-text {
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
       flex: 1;
     }
 
-    .ticker-bar .ticker-dot {
+    .ticker-bar .ticker-cursor {
+      display: inline-block;
       width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #555;
-      margin-right: 8px;
+      height: 11px;
+      background: #00ff88;
+      margin-left: 2px;
       flex-shrink: 0;
-      transition: background 0.3s;
+      animation: blink 800ms step-end infinite;
     }
 
-    .ticker-bar .ticker-dot.active {
-      background: #18a0fb;
-      animation: ticker-pulse 1s infinite;
-    }
-
-    .ticker-bar .ticker-dot.done {
-      background: #27ae60;
-    }
-
-    @keyframes ticker-pulse {
+    @keyframes blink {
       0%, 100% { opacity: 1; }
-      50% { opacity: 0.4; }
+      50% { opacity: 0; }
     }
   </style>
 </head>
@@ -604,10 +600,10 @@
 
   <div class="status" id="status"></div>
 
-  <!-- Photoshop-style bottom ticker -->
-  <div class="ticker-bar" id="tickerBar">
-    <span class="ticker-dot" id="tickerDot"></span>
-    <span class="ticker-text" id="tickerText">Ready</span>
+  <div class="ticker-bar">
+    <span class="ticker-prompt">&gt;</span>
+    <span class="ticker-text" id="tickerText"></span>
+    <span class="ticker-cursor"></span>
   </div>
 
   <script>
@@ -619,21 +615,19 @@
     const cancelBtn = document.getElementById("cancelBtn");
     const statusEl = document.getElementById("status");
     const tickerTextEl = document.getElementById("tickerText");
-    const tickerDotEl = document.getElementById("tickerDot");
 
     let liveSelection = [];
     let liveChildrenMap = null;
     let batches = []; // { id, items, prefix, renamed, childrenMap, isSplitChild }
     let batchCounter = 0;
-    // Ticker helper — shows message in bottom bar
-    function ticker(msg, state) {
-      tickerTextEl.textContent = msg;
-      tickerDotEl.className = "ticker-dot" + (state === "active" ? " active" : state === "done" ? " done" : "");
+    function ticker(msg) {
+      const ts = new Date().toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      tickerTextEl.textContent = ts + " " + msg;
     }
 
     // Request initial selection on load
     parent.postMessage({ pluginMessage: { type: "get-selection" } }, "*");
-    ticker("Ready");
+    ticker("sys.init :: plugin loaded, ready");
 
     // Handle messages from plugin code
     window.onmessage = (event) => {
@@ -644,6 +638,11 @@
         liveSelection = msg.items;
         liveChildrenMap = msg.childrenMap || null;
         renderCurrentSelection();
+        if (msg.items.length > 0) {
+          const names = [...new Set(msg.items.map((it) => it.name))];
+          const preview = names.length <= 2 ? names.join(", ") : names[0] + " +" + (names.length - 1);
+          ticker(`sel :: ${msg.items.length} item(s) [${preview}]`);
+        }
       }
 
       if (msg.type === "save-batch") {
@@ -713,6 +712,7 @@
       renderBatches();
       updateButtons();
       showStatus(`Batch ${batch.id} saved with ${items.length} asset(s).`, "info");
+      ticker(`batch :: #${batch.id} created, ${items.length} asset(s) queued`);
     }
 
     function removeBatch(batchId) {
@@ -726,6 +726,7 @@
       if (batch) {
         batch.prefix = prefix;
         renderBatchItems(batchId);
+        if (prefix) ticker(`prefix :: batch #${batchId} -> "${prefix}"`);
       }
     }
 
@@ -765,6 +766,7 @@
               <span class="preset-chip" data-prefix="text-holder-">text-holder-</span>
               <span class="preset-chip" data-prefix="content-">content-</span>
               <span class="preset-chip" data-prefix="option-">option-</span>
+              <span class="preset-chip" data-prefix="hint-">hint-</span>
             </div>` : ""}
             <div class="batch-items" id="batch-items-${batch.id}">
               ${renderBatchItemsHTML(batch)}
@@ -855,7 +857,7 @@
     function renderBatchItemsHTML(batch) {
       return batch.items
         .map((item, i) => {
-          const seqNum = String(i + 1).padStart(2, "0");
+          const seqNum = String(i + 1);
           const renamed = batch.prefix
             ? sanitizeName(batch.prefix).replace(/-+$/, "") + "-" + seqNum
             : null;
@@ -1022,6 +1024,7 @@
       renderBatches();
       updateButtons();
       showStatus(`Batch ${batchId} split into ${newBatches.length} sub-batch(es).`, "success");
+      ticker(`split :: batch #${batchId} -> ${newBatches.length} sub-batches`);
     }
 
     // Rename a single batch in the Figma file
@@ -1030,7 +1033,7 @@
       if (!batch || !batch.prefix) return;
 
       showStatus(`Renaming ${batch.items.length} layer(s) in Figma...`, "info");
-      ticker("Renaming layers...", "active");
+      ticker("rename :: writing layer names...");
 
       parent.postMessage(
         {
@@ -1059,7 +1062,7 @@
       batch.renamed = true;
       renderBatches();
       showStatus(`Batch ${batchId}: renamed ${renamed.length} layer(s) in Figma.`, "success");
-      ticker(`Renamed ${renamed.length} layer(s)`, "done");
+      ticker(`rename :: done, ${renamed.length} layer(s) updated`);
     }
 
     // Export a single batch
@@ -1072,7 +1075,7 @@
       const suffix = document.getElementById("suffix").value.trim();
 
       showStatus(`Exporting batch ${batchId} (${batch.items.length} asset(s))...`, "info");
-      ticker("Exporting assets...", "active");
+      ticker("export :: encoding assets...");
 
       parent.postMessage(
         {
@@ -1106,7 +1109,7 @@
 
       const totalAssets = batches.reduce((sum, b) => sum + b.items.length, 0);
       showStatus(`Exporting ${totalAssets} asset(s) across ${batches.length} batch(es)...`, "info");
-      ticker("Exporting all batches...", "active");
+      ticker("export :: packaging all batches...");
       exportBtn.disabled = true;
 
       parent.postMessage(
@@ -1132,7 +1135,7 @@
       renderBatches();
       updateButtons();
       showStatus("All batches cleared.", "info");
-      ticker("Cleared");
+      ticker("sys :: all batches cleared");
     });
 
     cancelBtn.addEventListener("click", () => {
@@ -1163,7 +1166,7 @@
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
       downloadFile("figma-export-" + timestamp + ".zip", zipBlob);
 
-      ticker(`Exported ${assets.length} asset(s) as ZIP`);
+      ticker(`export :: done, ${assets.length} asset(s) zipped`);
       exportBtn.disabled = false;
     }
 
