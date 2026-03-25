@@ -9,6 +9,7 @@
       font-size: 12px;
       color: #333;
       padding: 16px;
+      padding-bottom: 30px;
       background: #fff;
     }
 
@@ -203,8 +204,6 @@
 
     .batch-items {
       padding: 4px 6px;
-      max-height: 120px;
-      overflow-y: auto;
     }
 
     .batch-item {
@@ -267,6 +266,104 @@
       font-size: 11px;
       border: 1px dashed #e5e5e5;
       border-radius: 6px;
+    }
+
+    /* Split by Children */
+    .batch-btn-split {
+      color: #8e44ad;
+      border-color: #d4a0f0;
+    }
+
+    .batch-btn-split:hover {
+      background: #faf0ff;
+      border-color: #8e44ad;
+    }
+
+    .batch-splittable-badge {
+      font-size: 9px;
+      color: #8e44ad;
+      background: #faf0ff;
+      padding: 2px 6px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      cursor: help;
+    }
+
+    .batch-split-child-badge {
+      font-size: 9px;
+      color: #8e44ad;
+      background: #faf0ff;
+      padding: 2px 6px;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .split-options {
+      display: flex;
+      gap: 6px;
+      padding: 6px 10px;
+      background: #faf0ff;
+      border-top: 1px solid #e5e5e5;
+      align-items: center;
+    }
+
+    .split-options label {
+      font-size: 10px;
+      color: #8e44ad;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .split-options select {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid #d4a0f0;
+    }
+
+    .batch-card.split-child {
+      border-left: 3px solid #8e44ad;
+    }
+
+    .splittable-hint {
+      padding: 4px 6px;
+      font-size: 10px;
+      color: #8e44ad;
+      background: #faf0ff;
+      border-radius: 3px;
+      margin-top: 4px;
+      text-align: center;
+    }
+
+    /* Drag reorder in batches */
+    .batch-item[draggable="true"] {
+      cursor: grab;
+    }
+
+    .batch-item[draggable="true"]:active {
+      cursor: grabbing;
+    }
+
+    .batch-item.drag-over {
+      border-top: 2px solid #18a0fb;
+      margin-top: -2px;
+    }
+
+    .batch-item.dragging {
+      opacity: 0.4;
+    }
+
+    .batch-item .drag-handle {
+      color: #ccc;
+      font-size: 10px;
+      margin-right: 4px;
+      flex-shrink: 0;
+      cursor: grab;
+      user-select: none;
+    }
+
+    .batch-item .drag-handle:hover {
+      color: #999;
     }
 
     /* Export settings */
@@ -376,19 +473,53 @@
     .status.success { display: block; background: #f0fef4; color: #27ae60; }
     .status.info { display: block; background: #f0f4fe; color: #2980b9; }
 
-    .manifest-preview {
-      margin-top: 12px;
-      max-height: 140px;
-      overflow-y: auto;
-      background: #f8f8f8;
-      border: 1px solid #e5e5e5;
-      border-radius: 6px;
-      padding: 8px;
-      font-family: 'SF Mono', Monaco, Consolas, monospace;
+    /* Ticker bar (Photoshop-style bottom status) */
+    .ticker-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 22px;
+      background: #1e1e1e;
+      color: #aaa;
       font-size: 10px;
-      white-space: pre-wrap;
-      word-break: break-all;
-      display: none;
+      font-family: 'SF Mono', Monaco, Consolas, monospace;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      z-index: 100;
+      overflow: hidden;
+    }
+
+    .ticker-bar .ticker-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+
+    .ticker-bar .ticker-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #555;
+      margin-right: 8px;
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+
+    .ticker-bar .ticker-dot.active {
+      background: #18a0fb;
+      animation: ticker-pulse 1s infinite;
+    }
+
+    .ticker-bar .ticker-dot.done {
+      background: #27ae60;
+    }
+
+    @keyframes ticker-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
     }
   </style>
 </head>
@@ -447,7 +578,12 @@
   </div>
 
   <div class="status" id="status"></div>
-  <pre class="manifest-preview" id="manifestPreview"></pre>
+
+  <!-- Photoshop-style bottom ticker -->
+  <div class="ticker-bar" id="tickerBar">
+    <span class="ticker-dot" id="tickerDot"></span>
+    <span class="ticker-text" id="tickerText">Ready</span>
+  </div>
 
   <script>
     const currentSelectionEl = document.getElementById("currentSelection");
@@ -457,14 +593,22 @@
     const clearBtn = document.getElementById("clearBtn");
     const cancelBtn = document.getElementById("cancelBtn");
     const statusEl = document.getElementById("status");
-    const manifestPreview = document.getElementById("manifestPreview");
+    const tickerTextEl = document.getElementById("tickerText");
+    const tickerDotEl = document.getElementById("tickerDot");
 
     let liveSelection = [];
-    let batches = []; // { id, items, prefix, renamed: false }
+    let liveChildrenMap = null;
+    let batches = []; // { id, items, prefix, renamed, childrenMap, isSplitChild }
     let batchCounter = 0;
+    // Ticker helper — shows message in bottom bar
+    function ticker(msg, state) {
+      tickerTextEl.textContent = msg;
+      tickerDotEl.className = "ticker-dot" + (state === "active" ? " active" : state === "done" ? " done" : "");
+    }
 
     // Request initial selection on load
     parent.postMessage({ pluginMessage: { type: "get-selection" } }, "*");
+    ticker("Ready");
 
     // Handle messages from plugin code
     window.onmessage = (event) => {
@@ -473,12 +617,13 @@
 
       if (msg.type === "selection-info") {
         liveSelection = msg.items;
+        liveChildrenMap = msg.childrenMap || null;
         renderCurrentSelection();
       }
 
       if (msg.type === "save-batch") {
         if (msg.items.length > 0) {
-          addBatch(msg.items);
+          addBatch(msg.items, msg.childrenMap);
         }
       }
 
@@ -501,6 +646,7 @@
       if (msg.type === "export-error") {
         showStatus(`Failed to export "${msg.nodeName}": ${msg.message}`, "error");
       }
+
     };
 
     function renderCurrentSelection() {
@@ -509,7 +655,7 @@
         return;
       }
 
-      currentSelectionEl.innerHTML = liveSelection
+      let html = liveSelection
         .map(
           (item) => `
           <div class="item">
@@ -518,15 +664,25 @@
           </div>`
         )
         .join("");
+
+      if (liveChildrenMap) {
+        const gc = liveChildrenMap.parentCount;
+        const nc = Object.keys(liveChildrenMap.nameGroups).length;
+        html += `<div class="splittable-hint">${gc} groups with ${nc} unique child name${nc > 1 ? "s" : ""} — splittable when batched</div>`;
+      }
+
+      currentSelectionEl.innerHTML = html;
     }
 
-    function addBatch(items) {
+    function addBatch(items, childrenMap) {
       batchCounter++;
       const batch = {
         id: batchCounter,
-        items: items.slice(), // copy
+        items: items.slice(),
         prefix: "",
         renamed: false,
+        childrenMap: childrenMap || null,
+        isSplitChild: false,
       };
       batches.push(batch);
       renderBatches();
@@ -562,7 +718,7 @@
       batchesContainer.innerHTML = batches
         .map(
           (batch) => `
-          <div class="batch-card" data-batch-id="${batch.id}">
+          <div class="batch-card ${batch.isSplitChild ? "split-child" : ""}" data-batch-id="${batch.id}">
             <div class="batch-header">
               <span class="batch-label">Batch ${batch.id}</span>
               <input
@@ -575,11 +731,23 @@
               />
               <span class="batch-count">${batch.items.length}</span>
               ${batch.renamed ? '<span class="batch-renamed-badge">Renamed</span>' : ""}
+              ${batch.childrenMap && !batch.childrenMap.hasNonContainers ? '<span class="batch-splittable-badge" title="Contains groups with matching children">Splittable</span>' : ""}
+              ${batch.isSplitChild ? '<span class="batch-split-child-badge">Split</span>' : ""}
               <button class="batch-remove" data-batch-id="${batch.id}" title="Remove batch">×</button>
             </div>
             <div class="batch-items" id="batch-items-${batch.id}">
               ${renderBatchItemsHTML(batch)}
             </div>
+            ${batch.childrenMap && !batch.childrenMap.hasNonContainers ? `
+            <div class="split-options">
+              <label>Split:</label>
+              <select class="split-mode-select" data-batch-id="${batch.id}">
+                <option value="name">By child name</option>
+                <option value="index">By child index</option>
+              </select>
+              <button class="batch-btn batch-btn-split" data-batch-id="${batch.id}">Split by Children (${Object.keys(batch.childrenMap.nameGroups).length} groups)</button>
+            </div>
+            ` : ""}
             <div class="batch-actions">
               <button class="batch-btn batch-btn-rename" data-batch-id="${batch.id}" ${batch.renamed || !batch.prefix ? "disabled" : ""}>Rename in Figma</button>
               <button class="batch-btn batch-btn-export" data-batch-id="${batch.id}">Export Batch</button>
@@ -618,6 +786,21 @@
           exportSingleBatch(batchId);
         });
       });
+
+      batchesContainer.querySelectorAll(".batch-btn-split").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const batchId = parseInt(e.target.dataset.batchId);
+          const modeSelect = batchesContainer.querySelector(`.split-mode-select[data-batch-id="${batchId}"]`);
+          const mode = modeSelect ? modeSelect.value : "name";
+          splitBatch(batchId, mode);
+        });
+      });
+
+      // Attach drag-to-reorder listeners for each batch
+      batches.forEach((batch) => {
+        const container = document.getElementById("batch-items-" + batch.id);
+        if (container) attachDragListeners(container, batch.id);
+      });
     }
 
     function renderBatchItemsHTML(batch) {
@@ -629,7 +812,8 @@
             : null;
 
           return `
-            <div class="batch-item">
+            <div class="batch-item" draggable="true" data-batch-id="${batch.id}" data-item-index="${i}">
+              <span class="drag-handle">&#x2630;</span>
               <span class="original" title="${item.name}">${item.name}</span>
               <span class="arrow">→</span>
               <span class="${renamed ? "renamed" : "renamed no-prefix"}" title="${renamed || item.name}">${renamed || item.name}</span>
@@ -645,7 +829,60 @@
       const container = document.getElementById("batch-items-" + batchId);
       if (container) {
         container.innerHTML = renderBatchItemsHTML(batch);
+        attachDragListeners(container, batchId);
       }
+    }
+
+    // Drag-to-reorder within a batch
+    let dragState = null; // { batchId, fromIndex }
+
+    function attachDragListeners(container, batchId) {
+      const items = container.querySelectorAll(".batch-item[draggable]");
+      items.forEach((el) => {
+        el.addEventListener("dragstart", (e) => {
+          const idx = parseInt(el.dataset.itemIndex);
+          dragState = { batchId, fromIndex: idx };
+          el.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", idx);
+        });
+
+        el.addEventListener("dragend", () => {
+          el.classList.remove("dragging");
+          container.querySelectorAll(".batch-item").forEach((el) => el.classList.remove("drag-over"));
+          dragState = null;
+        });
+
+        el.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          if (!dragState || dragState.batchId !== batchId) return;
+          e.dataTransfer.dropEffect = "move";
+          // Clear all drag-over, then highlight this one
+          container.querySelectorAll(".batch-item").forEach((el) => el.classList.remove("drag-over"));
+          el.classList.add("drag-over");
+        });
+
+        el.addEventListener("dragleave", () => {
+          el.classList.remove("drag-over");
+        });
+
+        el.addEventListener("drop", (e) => {
+          e.preventDefault();
+          if (!dragState || dragState.batchId !== batchId) return;
+          const toIndex = parseInt(el.dataset.itemIndex);
+          const fromIndex = dragState.fromIndex;
+          if (fromIndex === toIndex) return;
+
+          const batch = batches.find((b) => b.id === batchId);
+          if (!batch) return;
+
+          // Move item from fromIndex to toIndex
+          const [moved] = batch.items.splice(fromIndex, 1);
+          batch.items.splice(toIndex, 0, moved);
+
+          renderBatchItems(batchId);
+        });
+      });
     }
 
     function updateButtons() {
@@ -657,12 +894,94 @@
       return name.replace(/[\/\\:*?"<>|]/g, "_").replace(/\s+/g, "_");
     }
 
+    function normalizeName(name) {
+      return name.trim().toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/[\s_-]*\d+\s*$/, "")
+        .replace(/\s*copy\s*\d*$/, "")
+        .trim();
+    }
+
+    // Split a batch into sub-batches by child name or index
+    function splitBatch(batchId, mode) {
+      const batch = batches.find((b) => b.id === batchId);
+      if (!batch || !batch.childrenMap) return;
+
+      const cm = batch.childrenMap;
+      const newBatches = [];
+
+      if (mode === "name") {
+        for (const key of Object.keys(cm.nameGroups)) {
+          const group = cm.nameGroups[key];
+          if (group.children.length === 0) continue;
+
+          batchCounter++;
+          newBatches.push({
+            id: batchCounter,
+            items: group.children.map((c) => ({
+              id: c.id,
+              name: c.name,
+              type: c.type,
+              width: c.width,
+              height: c.height,
+            })),
+            prefix: group.normalizedName.replace(/\s+/g, "_"),
+            renamed: false,
+            childrenMap: null,
+            isSplitChild: true,
+          });
+        }
+      } else {
+        // index mode
+        for (let i = 0; i < cm.indexGroups.length; i++) {
+          const group = cm.indexGroups[i];
+          if (group.length === 0) continue;
+
+          batchCounter++;
+
+          // Suggest prefix from most common normalized name at this index
+          const nameCounts = {};
+          for (const c of group) {
+            const n = normalizeName(c.name);
+            nameCounts[n] = (nameCounts[n] || 0) + 1;
+          }
+          const suggestedPrefix = Object.entries(nameCounts)
+            .sort((a, b) => b[1] - a[1])[0][0]
+            .replace(/\s+/g, "_");
+
+          newBatches.push({
+            id: batchCounter,
+            items: group.map((c) => ({
+              id: c.id,
+              name: c.name,
+              type: c.type,
+              width: c.width,
+              height: c.height,
+            })),
+            prefix: suggestedPrefix,
+            renamed: false,
+            childrenMap: null,
+            isSplitChild: true,
+          });
+        }
+      }
+
+      // Replace original batch with the new sub-batches
+      const batchIndex = batches.findIndex((b) => b.id === batchId);
+      batches.splice(batchIndex, 1, ...newBatches);
+
+      renderBatches();
+      updateButtons();
+      showStatus(`Batch ${batchId} split into ${newBatches.length} sub-batch(es).`, "success");
+    }
+
     // Rename a single batch in the Figma file
     function renameBatch(batchId) {
       const batch = batches.find((b) => b.id === batchId);
       if (!batch || !batch.prefix) return;
 
       showStatus(`Renaming ${batch.items.length} layer(s) in Figma...`, "info");
+      ticker("Renaming layers...", "active");
 
       parent.postMessage(
         {
@@ -691,6 +1010,7 @@
       batch.renamed = true;
       renderBatches();
       showStatus(`Batch ${batchId}: renamed ${renamed.length} layer(s) in Figma.`, "success");
+      ticker(`Renamed ${renamed.length} layer(s)`, "done");
     }
 
     // Export a single batch
@@ -703,6 +1023,7 @@
       const suffix = document.getElementById("suffix").value.trim();
 
       showStatus(`Exporting batch ${batchId} (${batch.items.length} asset(s))...`, "info");
+      ticker("Exporting assets...", "active");
 
       parent.postMessage(
         {
@@ -723,29 +1044,7 @@
         showStatus("No assets were exported.", "error");
         return;
       }
-
-      const manifest = {
-        exportedAt: new Date().toISOString(),
-        batchId: result.batchId,
-        prefix: result.prefix,
-        assetCount: assets.length,
-        assets: assets.map((a) => ({
-          originalName: a.originalName,
-          exportName: a.exportName,
-          figmaId: a.id,
-          format: a.format,
-          scale: a.scale,
-          suffix: a.suffix,
-          width: a.width,
-          height: a.height,
-          fileName: a.exportName + (a.suffix || "") + "." + a.format.toLowerCase(),
-        })),
-      };
-
-      manifestPreview.textContent = JSON.stringify(manifest, null, 2);
-      manifestPreview.style.display = "block";
-
-      downloadAllAssets(assets, manifest);
+      downloadAllAssets(assets);
     }
 
     // Export all batches
@@ -758,6 +1057,7 @@
 
       const totalAssets = batches.reduce((sum, b) => sum + b.items.length, 0);
       showStatus(`Exporting ${totalAssets} asset(s) across ${batches.length} batch(es)...`, "info");
+      ticker("Exporting all batches...", "active");
       exportBtn.disabled = true;
 
       parent.postMessage(
@@ -782,8 +1082,8 @@
       batchCounter = 0;
       renderBatches();
       updateButtons();
-      manifestPreview.style.display = "none";
       showStatus("All batches cleared.", "info");
+      ticker("Cleared");
     });
 
     cancelBtn.addEventListener("click", () => {
@@ -799,53 +1099,22 @@
         return;
       }
 
-      // Build the export manifest
-      const manifest = {
-        exportedAt: new Date().toISOString(),
-        totalAssets: allAssets.length,
-        batches: batchResults.map((br) => ({
-          batchId: br.batchId,
-          prefix: br.prefix,
-          assetCount: br.assets.length,
-          assets: br.assets.map((a) => ({
-            originalName: a.originalName,
-            exportName: a.exportName,
-            figmaId: a.id,
-            format: a.format,
-            scale: a.scale,
-            suffix: a.suffix,
-            width: a.width,
-            height: a.height,
-            fileName: a.exportName + (a.suffix || "") + "." + a.format.toLowerCase(),
-          })),
-        })),
-      };
-
-      // Show manifest preview
-      manifestPreview.textContent = JSON.stringify(manifest, null, 2);
-      manifestPreview.style.display = "block";
-
-      // Download everything
-      downloadAllAssets(allAssets, manifest);
+      downloadAllAssets(allAssets);
     }
 
-    async function downloadAllAssets(assets, manifest) {
-      // Download manifest JSON
-      downloadFile(
-        "export-manifest.json",
-        new Blob([JSON.stringify(manifest, null, 2)], { type: "application/json" })
-      );
+    async function downloadAllAssets(assets) {
+      const zip = new SimpleZip();
 
-      // Download each asset file
       for (const asset of assets) {
         const fileName = asset.exportName + (asset.suffix || "") + "." + asset.format.toLowerCase();
-        const mimeType = getMimeType(asset.format);
-        const blob = new Blob([new Uint8Array(asset.bytes)], { type: mimeType });
-        downloadFile(fileName, blob);
-        await delay(200);
+        zip.addFile(fileName, new Uint8Array(asset.bytes));
       }
 
-      showStatus(`Exported ${assets.length} asset(s) with manifest.`, "success");
+      const zipBlob = zip.generate();
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      downloadFile("figma-export-" + timestamp + ".zip", zipBlob);
+
+      ticker(`Exported ${assets.length} asset(s) as ZIP`);
       exportBtn.disabled = false;
     }
 
@@ -860,18 +1129,116 @@
       URL.revokeObjectURL(url);
     }
 
-    function getMimeType(format) {
-      const map = {
-        PNG: "image/png",
-        JPG: "image/jpeg",
-        SVG: "image/svg+xml",
-        PDF: "application/pdf",
-      };
-      return map[format] || "application/octet-stream";
-    }
+    // Minimal ZIP builder (no compression — store only, works offline)
+    class SimpleZip {
+      constructor() {
+        this.files = [];
+      }
 
-    function delay(ms) {
-      return new Promise((resolve) => setTimeout(resolve, ms));
+      addFile(name, data) {
+        this.files.push({ name: new TextEncoder().encode(name), data });
+      }
+
+      generate() {
+        const localHeaders = [];
+        const centralHeaders = [];
+        let offset = 0;
+
+        for (const file of this.files) {
+          const crc = this._crc32(file.data);
+          const localHeader = this._buildLocalHeader(file.name, file.data, crc);
+          localHeaders.push(localHeader, file.data);
+
+          const centralHeader = this._buildCentralHeader(file.name, file.data, crc, offset);
+          centralHeaders.push(centralHeader);
+
+          offset += localHeader.byteLength + file.data.byteLength;
+        }
+
+        const centralDirStart = offset;
+        let centralDirSize = 0;
+        for (const ch of centralHeaders) centralDirSize += ch.byteLength;
+
+        const endRecord = this._buildEndRecord(this.files.length, centralDirSize, centralDirStart);
+
+        return new Blob([...localHeaders, ...centralHeaders, endRecord], { type: "application/zip" });
+      }
+
+      _buildLocalHeader(name, data, crc) {
+        const buf = new ArrayBuffer(30 + name.length);
+        const view = new DataView(buf);
+        view.setUint32(0, 0x04034b50, true);   // local file header signature
+        view.setUint16(4, 20, true);             // version needed
+        view.setUint16(6, 0, true);              // flags
+        view.setUint16(8, 0, true);              // compression: store
+        view.setUint16(10, 0, true);             // mod time
+        view.setUint16(12, 0, true);             // mod date
+        view.setUint32(14, crc, true);           // crc-32
+        view.setUint32(18, data.byteLength, true); // compressed size
+        view.setUint32(22, data.byteLength, true); // uncompressed size
+        view.setUint16(26, name.length, true);   // file name length
+        view.setUint16(28, 0, true);             // extra field length
+        new Uint8Array(buf, 30).set(name);
+        return new Uint8Array(buf);
+      }
+
+      _buildCentralHeader(name, data, crc, localOffset) {
+        const buf = new ArrayBuffer(46 + name.length);
+        const view = new DataView(buf);
+        view.setUint32(0, 0x02014b50, true);    // central dir header signature
+        view.setUint16(4, 20, true);              // version made by
+        view.setUint16(6, 20, true);              // version needed
+        view.setUint16(8, 0, true);               // flags
+        view.setUint16(10, 0, true);              // compression: store
+        view.setUint16(12, 0, true);              // mod time
+        view.setUint16(14, 0, true);              // mod date
+        view.setUint32(16, crc, true);            // crc-32
+        view.setUint32(20, data.byteLength, true); // compressed size
+        view.setUint32(24, data.byteLength, true); // uncompressed size
+        view.setUint16(28, name.length, true);    // file name length
+        view.setUint16(30, 0, true);              // extra field length
+        view.setUint16(32, 0, true);              // file comment length
+        view.setUint16(34, 0, true);              // disk number start
+        view.setUint16(36, 0, true);              // internal file attributes
+        view.setUint32(38, 0, true);              // external file attributes
+        view.setUint32(42, localOffset, true);    // relative offset of local header
+        new Uint8Array(buf, 46).set(name);
+        return new Uint8Array(buf);
+      }
+
+      _buildEndRecord(fileCount, centralDirSize, centralDirOffset) {
+        const buf = new ArrayBuffer(22);
+        const view = new DataView(buf);
+        view.setUint32(0, 0x06054b50, true);    // end of central dir signature
+        view.setUint16(4, 0, true);              // disk number
+        view.setUint16(6, 0, true);              // disk with central dir
+        view.setUint16(8, fileCount, true);      // entries on this disk
+        view.setUint16(10, fileCount, true);     // total entries
+        view.setUint32(12, centralDirSize, true);
+        view.setUint32(16, centralDirOffset, true);
+        view.setUint16(20, 0, true);             // comment length
+        return new Uint8Array(buf);
+      }
+
+      _crc32(data) {
+        if (!SimpleZip._crcTable) {
+          const table = new Uint32Array(256);
+          for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let j = 0; j < 8; j++) {
+              c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[i] = c;
+          }
+          SimpleZip._crcTable = table;
+        }
+        const table = SimpleZip._crcTable;
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < data.length; i++) {
+          crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
     }
 
     function showStatus(message, type) {

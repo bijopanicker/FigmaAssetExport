@@ -188,9 +188,10 @@ figma.on("selectionchange", () => {
   // Selection cleared — save batch from the ordered list
   if (selection.length === 0 && orderedSelection.length > 0) {
     const batchItems = orderedSelection.map(nodeToItem);
-    figma.ui.postMessage({ type: "save-batch", items: batchItems });
+    const childrenMap = buildChildrenMap(orderedSelection);
+    figma.ui.postMessage({ type: "save-batch", items: batchItems, childrenMap });
     orderedSelection = [];
-    figma.ui.postMessage({ type: "selection-info", items: [] });
+    figma.ui.postMessage({ type: "selection-info", items: [], childrenMap: null });
     return;
   }
 
@@ -259,9 +260,101 @@ function nodeToItem(node) {
 
 function sendSelectionInfo() {
   const items = orderedSelection.map(nodeToItem);
-  figma.ui.postMessage({ type: "selection-info", items });
+  const childrenMap = buildChildrenMap(orderedSelection);
+  figma.ui.postMessage({ type: "selection-info", items, childrenMap });
 }
 
 function sanitizeName(name) {
   return name.replace(/[\/\\:*?"<>|]/g, "_").replace(/\s+/g, "_");
+}
+
+function hasChildren(node) {
+  return "children" in node && node.children && node.children.length > 0;
+}
+
+// Quick-hack name normalization for similarity matching
+function normalizeName(name) {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/[\s_-]*\d+\s*$/, "")   // strip trailing numbers: "icon 1", "icon_02" → "icon"
+    .replace(/\s*copy\s*\d*$/, "")    // strip Figma "Copy" suffix
+    .trim();
+}
+
+// Scan children across selected groups, return structured metadata for splitting
+function buildChildrenMap(orderedNodes) {
+  const containerNodes = orderedNodes.filter((n) => hasChildren(n));
+  if (containerNodes.length < 2) return null;
+
+  const parentChildrenInfo = containerNodes.map((parent) => ({
+    parentId: parent.id,
+    parentName: parent.name,
+    children: parent.children.map((child, index) => ({
+      id: child.id,
+      name: child.name,
+      normalizedName: normalizeName(child.name),
+      index: index,
+      type: child.type,
+      width: Math.round(child.width),
+      height: Math.round(child.height),
+    })),
+  }));
+
+  // Group children by normalized name across all parents
+  const nameGroups = {};
+  for (const pci of parentChildrenInfo) {
+    for (const child of pci.children) {
+      const key = child.normalizedName;
+      if (!nameGroups[key]) {
+        nameGroups[key] = {
+          normalizedName: key,
+          displayName: child.name,
+          children: [],
+        };
+      }
+      nameGroups[key].children.push({
+        parentId: pci.parentId,
+        parentName: pci.parentName,
+        id: child.id,
+        name: child.name,
+        index: child.index,
+        type: child.type,
+        width: child.width,
+        height: child.height,
+      });
+    }
+  }
+
+  // Group children by position index (fallback)
+  const maxChildCount = Math.max(...parentChildrenInfo.map((p) => p.children.length));
+  const indexGroups = [];
+  for (let i = 0; i < maxChildCount; i++) {
+    const group = [];
+    for (const pci of parentChildrenInfo) {
+      if (i < pci.children.length) {
+        const child = pci.children[i];
+        group.push({
+          parentId: pci.parentId,
+          parentName: pci.parentName,
+          id: child.id,
+          name: child.name,
+          index: child.index,
+          type: child.type,
+          width: child.width,
+          height: child.height,
+        });
+      }
+    }
+    indexGroups.push(group);
+  }
+
+  return {
+    parentCount: containerNodes.length,
+    totalParents: orderedNodes.length,
+    nameGroups: nameGroups,
+    indexGroups: indexGroups,
+    hasNonContainers: containerNodes.length < orderedNodes.length,
+  };
 }
